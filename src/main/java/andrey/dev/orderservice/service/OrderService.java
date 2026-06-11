@@ -8,6 +8,10 @@ import andrey.dev.orderservice.entity.dto.OrderItemRequest;
 import andrey.dev.orderservice.entity.dto.OrderRequest;
 import andrey.dev.orderservice.entity.dto.UserResponse;
 import andrey.dev.orderservice.enums.Status;
+import andrey.dev.orderservice.exception.exceptions.BusinessException;
+import andrey.dev.orderservice.exception.exceptions.ItemNotFoundException;
+import andrey.dev.orderservice.exception.exceptions.OrderAccessDeniedException;
+import andrey.dev.orderservice.exception.exceptions.OrderNotFoundException;
 import andrey.dev.orderservice.mapper.OrderDtoMapper;
 import andrey.dev.orderservice.repository.ItemRepository;
 import andrey.dev.orderservice.repository.OrderItemRepository;
@@ -64,7 +68,8 @@ public class OrderService {
         List<OrderItem> orderItems = new ArrayList<>();
 
         for (OrderItemRequest req : request.getItems()) {
-            Item item = itemRepository.findById(req.getItemId()).orElseThrow(() -> new RuntimeException("Item not found: " + req.getItemId()));
+            Item item = itemRepository.findById(req.getItemId())
+                    .orElseThrow(() -> new ItemNotFoundException(req.getItemId()));
 
             OrderItem orderItem = new OrderItem();
             orderItem.setOrder(order);
@@ -83,22 +88,27 @@ public class OrderService {
         OrderDto response = orderDtoMapper.toResponse(savedOrder);
         response.setUser(userResponse);
 
+        response.setItems(orderDtoMapper.toItemResponseList(orderItems));
+
         return response;
     }
 
     public OrderDto getOrderById(Long id) {
-
-        Order order = orderRepository.findByIdAndDeletedFalse(id).orElseThrow(() -> new RuntimeException("Order not found"));
+        Order order = orderRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new OrderNotFoundException(id));
 
         Long userId = getCurrentUserId();
         if (!Objects.equals(userId, order.getUserId()) && !getCurrentUserRole().equals("ADMIN")) {
-            throw new RuntimeException("You dont have orders with user id " + userId);
+            throw new OrderAccessDeniedException("You don't have access to this order");
         }
-        UserResponse userResponse = userClientService.getUserById(order.getUserId());
 
+        UserResponse userResponse = userClientService.getUserById(order.getUserId());
 
         OrderDto response = orderDtoMapper.toResponse(order);
         response.setUser(userResponse);
+
+        List<OrderItem> items = orderItemRepository.findByOrderIdWithItems(order.getId());
+        response.setItems(orderDtoMapper.toItemResponseList(items));
 
         return response;
     }
@@ -106,7 +116,7 @@ public class OrderService {
     public Page<OrderDto> getAllOrders(Status status, LocalDateTime start, LocalDateTime end, Pageable pageable) {
 
         if (!getCurrentUserRole().equals("ADMIN")) {
-            throw new RuntimeException("You are not admin");
+            throw new OrderAccessDeniedException("You are not admin");
         }
 
         List<Specification<Order>> specs = new ArrayList<>();
@@ -121,7 +131,13 @@ public class OrderService {
 
         Specification<Order> spec = Specification.allOf(specs);
 
-        return orderRepository.findAll(spec, pageable).map(orderDtoMapper::toResponse);
+        return orderRepository.findAll(spec, pageable).map(order -> {
+            UserResponse user = userClientService.getUserById(order.getUserId());
+            OrderDto dto = orderDtoMapper.toResponse(order);
+            dto.setUser(user);
+            dto.setItems(orderDtoMapper.toItemResponseList(order.getOrderItems()));
+            return dto;
+        });
     }
 
     public List<OrderDto> getMyOrders() {
@@ -144,14 +160,14 @@ public class OrderService {
         Long userId = getCurrentUserId();
 
         Order order = orderRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + id));
+                .orElseThrow(() -> new OrderNotFoundException(id));
 
         if (!Objects.equals(userId, order.getUserId()) && !getCurrentUserRole().equals("ADMIN")) {
-            throw new RuntimeException("You dont have orders with user id " + userId);
+            throw new OrderAccessDeniedException("You don't have access to this order");
         }
 
         if (!order.getUserId().equals(userId)) {
-            throw new RuntimeException("You can only update your own orders");
+            throw new BusinessException("You can only update your own orders");
         }
 
         order.setStatus(newStatus);
@@ -171,18 +187,18 @@ public class OrderService {
         Long userId = getCurrentUserId();
 
         Order order = orderRepository.findByIdAndDeletedFalse(orderId)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
 
         if (!order.getUserId().equals(userId) && !Objects.equals(userId, order.getUserId()) && !getCurrentUserRole().equals("ADMIN")) {
-            throw new RuntimeException("You can only modify your own orders");
+            throw new OrderAccessDeniedException("You can only modify your own orders");
         }
 
         if (order.getStatus() != Status.PENDING) {
-            throw new RuntimeException("Cannot modify order that is not in PENDING status");
+            throw new BusinessException("Cannot modify order that is not in PENDING status");
         }
 
         Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -> new RuntimeException("Item not found: " + itemId));
+                .orElseThrow(() -> new ItemNotFoundException(itemId));
 
         var existingOpt = orderItemRepository.findByOrderIdAndItemId(orderId, itemId);
 
@@ -221,14 +237,14 @@ public class OrderService {
         Long userId = getCurrentUserId();
 
         Order order = orderRepository.findByIdAndDeletedFalse(orderId)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
 
         if (!order.getUserId().equals(userId)) {
-            throw new RuntimeException("You can only modify your own orders");
+            throw new BusinessException("You can only modify your own orders");
         }
 
         if (order.getStatus() != Status.PENDING) {
-            throw new RuntimeException("Cannot modify order that is not in PENDING status");
+            throw new BusinessException("Cannot modify order that is not in PENDING status");
         }
 
         if (quantity <= 0) {
@@ -236,6 +252,12 @@ public class OrderService {
         }
 
         orderItemRepository.updateQuantity(orderId, itemId, quantity);
+
+        order.getOrderItems().stream()
+                .filter(oi -> oi.getItem().getId().equals(itemId))
+                .findFirst()
+                .ifPresent(oi -> oi.setQuantity(quantity));
+
         recalculateOrderTotal(order);
 
         return getOrderById(orderId);
@@ -246,10 +268,10 @@ public class OrderService {
         Long userId = getCurrentUserId();
 
         Order order = orderRepository.findByIdAndDeletedFalse(orderId)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + orderId));
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
 
         if (!order.getUserId().equals(userId)) {
-            throw new RuntimeException("You can only modify your own orders");
+            throw new BusinessException("You can only modify your own orders");
         }
 
         orderItemRepository.deleteByOrderIdAndItemId(orderId, itemId);
@@ -263,10 +285,10 @@ public class OrderService {
         Long userId = getCurrentUserId();
 
         Order order = orderRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new RuntimeException("Order not found: " + id));
+                .orElseThrow(() -> new OrderNotFoundException(id));
 
         if (!order.getUserId().equals(userId) && !Objects.equals(userId, order.getUserId()) && !getCurrentUserRole().equals("ADMIN")) {
-            throw new RuntimeException("You can only delete your own orders");
+            throw new OrderAccessDeniedException("You can only delete your own orders");
         }
 
         orderRepository.softDelete(id);

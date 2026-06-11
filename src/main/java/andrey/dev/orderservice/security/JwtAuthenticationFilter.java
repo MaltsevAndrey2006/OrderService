@@ -29,7 +29,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = extractToken(request);
 
-        if (token == null && !jwtService.validateToken(token)) {
+        if (token == null) {
+            log.warn("No JWT token found for request: {}", path);
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "No JWT token provided");
+            return;
+        }
+
+        if (!jwtService.validateToken(token)) {
             log.warn("Invalid JWT token for request: {}", path);
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid JWT token");
             return;
@@ -43,7 +49,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
                         userId,
-                        null,
+                        token,
                         List.of(new SimpleGrantedAuthority("ROLE_" + role))
                 );
 
