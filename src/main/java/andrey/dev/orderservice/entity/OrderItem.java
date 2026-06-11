@@ -29,7 +29,7 @@ public class OrderItem {
     private Item item;
 
     @Column(name = "quantity", nullable = false)
-    private Long quantity = 0L;
+    private Long quantity;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
