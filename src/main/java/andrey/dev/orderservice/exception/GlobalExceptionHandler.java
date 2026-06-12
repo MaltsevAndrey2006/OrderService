@@ -1,9 +1,6 @@
 package andrey.dev.orderservice.exception;
 
-import andrey.dev.orderservice.exception.exceptions.BusinessException;
-import andrey.dev.orderservice.exception.exceptions.ItemNotFoundException;
-import andrey.dev.orderservice.exception.exceptions.OrderAccessDeniedException;
-import andrey.dev.orderservice.exception.exceptions.OrderNotFoundException;
+import andrey.dev.orderservice.exception.exceptions.*;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
@@ -28,6 +25,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(OrderNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleOrderNotFoundException(OrderNotFoundException ex, WebRequest request) {
         return new ResponseEntity<>(createErrorResponse(ex, request), HttpStatus.NOT_FOUND);
+    }
+
+    @ExceptionHandler(ExternalServiceException.class)
+    public ResponseEntity<ErrorResponse> handleExternalServiceException(OrderNotFoundException ex, WebRequest request) {
+        return new ResponseEntity<>(createErrorResponse(ex, request), HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(ItemNotFoundException.class)

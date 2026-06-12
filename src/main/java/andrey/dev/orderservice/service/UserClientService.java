@@ -2,6 +2,7 @@ package andrey.dev.orderservice.service;
 
 import andrey.dev.orderservice.client.UserServiceClient;
 import andrey.dev.orderservice.entity.dto.UserResponse;
+import andrey.dev.orderservice.exception.exceptions.ExternalServiceException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,14 +22,12 @@ public class UserClientService {
     }
 
     private UserResponse getUserFallback(Long userId, Exception ex) {
-        log.warn("User service unavailable for id: {}. Returning fallback. Error: {}", userId, ex.getMessage());
+        log.error("User service fallback triggered for userId: {}. Cause: {}",
+                userId, ex.getMessage(), ex);
 
-        UserResponse fallbackUser = new UserResponse();
-        fallbackUser.setId(userId);
-        fallbackUser.setName("Unknown");
-        fallbackUser.setSurname("User");
-        fallbackUser.setEmail("unknown@gmail.com");
-        fallbackUser.setActive(false);
-        return fallbackUser;
+        throw new ExternalServiceException(
+                String.format("User service is unavailable. Could not fetch user with ID: %d", userId),
+                ex
+        );
     }
 }
