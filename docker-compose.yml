@@ -14,3 +14,21 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+
+  app:
+    build: .
+    container_name: order_service_app
+    depends_on:
+      order_db:
+        condition: service_healthy
+    environment:
+      PORT: ${PORT}
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_NAME}:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      JWT_PUBLIC_KEY: ${PUBLIC_KEY}
+      USER_SERVICE_URL: ${USER_SERVICE_URL}
+    ports:
+      - "${APP_PORT}:8083"
+    restart: unless-stopped
