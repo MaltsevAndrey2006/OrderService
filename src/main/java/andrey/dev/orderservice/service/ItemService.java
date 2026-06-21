@@ -3,6 +3,7 @@ package andrey.dev.orderservice.service;
 import andrey.dev.orderservice.entity.Item;
 import andrey.dev.orderservice.entity.dto.ItemDto;
 import andrey.dev.orderservice.entity.dto.ItemRequest;
+import andrey.dev.orderservice.exception.exceptions.ItemNotFoundException;
 import andrey.dev.orderservice.mapper.ItemDtoMapper;
 import andrey.dev.orderservice.mapper.ItemRequestMapper;
 import andrey.dev.orderservice.repository.ItemRepository;
@@ -29,7 +30,8 @@ public class ItemService {
     }
 
     public ItemDto getItemById(Long id) {
-        Item item = itemRepository.findById(id).orElseThrow(RuntimeException::new);
+        Item item = itemRepository.findById(id)
+                .orElseThrow(() -> new ItemNotFoundException(id));
         return itemDtoMapper.toItemDto(item);
     }
 
@@ -42,7 +44,7 @@ public class ItemService {
     public ItemDto updateItem(Long id, ItemRequest request) {
 
         Item item = itemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Item not found: " + id));
+                .orElseThrow(() -> new ItemNotFoundException(id));
         item.setName(request.getName());
         item.setPrice(request.getPrice());
         Item updatedItem = itemRepository.save(item);
@@ -54,7 +56,7 @@ public class ItemService {
     public ItemDto updateItemPrice(Long id, BigDecimal price) {
 
         Item item = itemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Item not found: " + id));
+                .orElseThrow(() -> new ItemNotFoundException(id));
 
         item.setPrice(price);
         Item updatedItem = itemRepository.save(item);
@@ -66,7 +68,7 @@ public class ItemService {
     public void deleteItem(Long id) {
 
         if (!itemRepository.existsById(id)) {
-            throw new RuntimeException("Item not found: " + id);
+            throw new ItemNotFoundException(id);
         }
 
         itemRepository.deleteById(id);
