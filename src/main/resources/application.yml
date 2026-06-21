@@ -7,3 +7,36 @@ spring:
     username: ${DB_USERNAME}
   liquibase:
       change-log: classpath:/db/changelog/migrations.xml
+jwt:
+  public-key: ${PUBLIC_KEY}
+
+user:
+  service:
+    url: ${USER_SERVICE_URL:http://localhost:8080}
+server:
+  port: ${PORT:8083}
+resilience4j:
+  circuitbreaker:
+    instances:
+      userService:
+        register-health-indicator: true
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+        wait-duration-in-open-state: 5s
+        failure-rate-threshold: 50
+        event-consumer-buffer-size: 10
+  timelimiter:
+    instances:
+      userService:
+        timeout-duration: 3s
+
+feign:
+  client:
+    config:
+      default:
+        connectTimeout: 5000
+        readTimeout: 5000
+        loggerLevel: full
+  circuitbreaker:
+    enabled: true
