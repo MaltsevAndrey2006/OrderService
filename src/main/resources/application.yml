@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: OrderService
+  datasource:
+    url:  jdbc:postgresql://localhost:${DB_PORT}/${DB_NAME}
+    password: ${DB_PASSWORD}
+    username: ${DB_USERNAME}
+  liquibase:
+      change-log: classpath:/db/changelog/migrations.xml
