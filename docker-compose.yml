@@ -1,7 +1,7 @@
 services:
   order_db:
     image: postgres:15
-    container_name: postgres_order_db
+    container_name: postgres-order-db
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USERNAME}
@@ -17,7 +17,7 @@ services:
 
   app:
     build: .
-    container_name: order_service_app
+    container_name: order-service-app
     depends_on:
       order_db:
         condition: service_healthy
